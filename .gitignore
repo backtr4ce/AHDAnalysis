@@ -11,6 +11,8 @@ wheels/
 
 # Local credentials
 .env
+/.ahd-session
+/key
 data/cache/
 data/markets.json
 megaspeed-turn-505.csv
