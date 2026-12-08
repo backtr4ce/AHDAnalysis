@@ -1,0 +1,18 @@
+# Python-generated files
+__pycache__/
+*.py[oc]
+build/
+dist/
+wheels/
+*.egg-info
+
+# Virtual environments
+.venv
+
+# Local credentials
+.env
+data/cache/
+data/markets.json
+megaspeed-turn-505.csv
+data/dump
+data/public-v1.html
