@@ -17,6 +17,11 @@ Use the number at the end of the company page URL, or its exact name.
 | `upkeep` | Input, payroll and site bills, utilization, binding inputs and construction in progress |
 | `peers` | Same-turn settlement margin comparisons with market page coverage |
 | `history` | Local revenue, operating costs and logged Maintenance versus 1 and 13 turns ago |
+| `assets` | Corporate cash, issued debt, plant counts, capacity book and booked construction |
+| `budget US` | National revenue, spending, surplus, treasury balance and tax rates |
+| `fund GLBHLT` | Latest public fund NAV and optional position estimate |
+| `elections US --region OK` | Active races, candidate votes, vote shares and projected seats when available |
+| `api [endpoint]` | List documented public GET routes, or retrieve one route as JSON |
 
 ```sh
 uv run python report.py summary --company 123
@@ -24,6 +29,13 @@ uv run python report.py tax --target-tax 25
 uv run python report.py upkeep --refresh
 uv run python report.py peers --market CA:technology:1,2,3
 uv run python report.py history --since-turns 4 --since-turns 13
+uv run python report.py assets
+uv run python report.py budget US
+uv run python report.py fund GLBHLT --units 100 --cost-basis 255000
+uv run python report.py elections US --region OK
+uv run python report.py api
+uv run python report.py api corporation/shares/history --param id=123
+uv run python report.py api country/US/budget
 ```
 
 Market discovery starts with the company's operating regions and industries.
@@ -32,6 +44,23 @@ when the API quota reserve is reached. Use `--max-pages` to scan farther or
 repeat `--market` to target known pages. A partial scan is a sample of peers.
 An optional ignored `data/markets.json` file maps company IDs to preferred
 starting pages, for example `{"123": ["CA:technology:1,3"]}`.
+
+The generic API command reads the live public OpenAPI catalog using the same
+cache and rate limit handling as the reports. It only needs `AHD_API_KEY`.
+Replace path placeholders with actual values and use one `--param NAME=VALUE`
+per query option. Company-held securities are visible in the game's CEO
+Office under **Open portfolio**. The public corporation response exposes
+issued bonds and ownership of its own shares.
+
+The fund estimate uses the public NAV and the units and total cost you enter.
+Use a cost basis in the NAV currency. It measures unrealized gains before any
+redemption charges or tax. The national budget does not include your personal
+tax receipts. Use the game's personal tax statement for actual withholding.
+
+To see support by voter group, select the state in **Actions → Demographic
+poll → Full poll**. The public election API provides the race tally and seat
+projection. The current game screen shows the per-group breakdown only in
+the full poll.
 
 ## Cache and timing
 

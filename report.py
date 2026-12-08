@@ -6,10 +6,131 @@ from datetime import UTC, datetime
 import math
 from pathlib import Path
 import json
+import re
 from statistics import median
 import sys
 
 from ahd_api import APIError, CACHE, Client, settings, write_json
+
+
+def show_api(client, endpoint, arguments):
+    prefix = "/api/public/v1/"
+    paths = client.get("openapi.json")["paths"]
+    routes = {path.removeprefix(prefix): methods["get"] for path, methods in paths.items()
+              if path.startswith(prefix) and "get" in methods}
+    if endpoint is None:
+        if arguments:
+            raise APIError("--param requires an API endpoint.")
+        for route, operation in sorted(routes.items()):
+            print(f"{route:<32} {operation.get('summary', '')}")
+        return
+    if any(not re.fullmatch(r"[a-zA-Z0-9_-]+(?:\.[a-zA-Z0-9_-]+)*", part)
+           for part in endpoint.split("/")):
+        raise APIError("Use an endpoint path such as market or character/237.")
+    parts = endpoint.split("/")
+    matches = [route for route in routes if len(route.split("/")) == len(parts)
+               and all(template.startswith("{") or template == part
+                       for template, part in zip(route.split("/"), parts))]
+    if not matches:
+        raise APIError(f"Unknown public endpoint: {endpoint}. Run the api command to list routes.")
+    route = endpoint if endpoint in routes else matches[0]
+    query = {p["name"]: p for p in routes[route].get("parameters", []) if p["in"] == "query"}
+    params = {}
+    for arg in arguments:
+        name, equal, value = arg.partition("=")
+        if not equal or name not in query or name in params:
+            raise APIError(f"Invalid query option for {route}: {name}. Expected unique NAME=VALUE options.")
+        params[name] = value
+    missing = [name for name, p in query.items() if p.get("required") and name not in params]
+    if missing:
+        raise APIError("Missing required query options: " + ", ".join(missing))
+    print(json.dumps(client.get(endpoint, **params), ensure_ascii=False, indent=2))
+
+
+def show_budget(client, country):
+    if not re.fullmatch(r"[A-Za-z]{2,3}", country):
+        raise APIError("Use a country code such as US.")
+    budget = client.get(f"country/{country.upper()}/budget")
+    revenue = budget["revenue"]["total"]
+    print(f"{budget['countryName']} · fiscal {budget['fiscalYear']} · {budget['currencyCode']}")
+    table(("Measure", "Amount"), [
+        (label, number(value)) for label, value in (
+            ("Revenue", revenue), ("Spending", budget["spending"]["total"]),
+            ("Surplus / deficit", budget["balance"]), ("Treasury balance", budget.get("treasuryBalance")),
+        )
+    ])
+    if budget.get("balancePctGdp") is not None:
+        print(f"Balance / GDP: {budget['balancePctGdp']:.2f}%")
+    sources = budget["revenue"].get("bySource") or {}
+    income = sources.get("incomeTax")
+    if income is not None:
+        print(f"Income tax revenue: {number(income)}"
+              + (f" ({percent(income / revenue)} of revenue)" if revenue else ""))
+    rates = budget.get("taxRates") or {}
+    print("National tax rates")
+    table(("Tax", "Rate"), [(label, percent(value / 100)) for key, label in (
+        ("incomeTaxLow", "Income · low"), ("incomeTaxMiddle", "Income · middle"),
+        ("incomeTaxHigh", "Income · high"), ("domesticCorporateTax", "Corporate · domestic"),
+        ("foreignCorporateTax", "Corporate · foreign"),
+    ) if (value := rates.get(key)) is not None])
+
+
+def show_fund(client, identifier, units, cost_basis):
+    catalog = client.get("funds").get("funds", [])
+    if identifier is None:
+        table(("Ticker", "Fund", "Slug"), [
+            (f.get("tickerSymbol") or "—", f["name"], f["slug"]) for f in catalog
+        ])
+        return
+    needle = identifier.casefold()
+    fund = next((f for f in catalog if needle in (
+        f["slug"].casefold(), (f.get("tickerSymbol") or "").casefold(), f["name"].casefold()
+    )), None)
+    if fund is None:
+        raise APIError("Unknown fund. Run fund without an identifier to list available funds.")
+    nav = fund.get("quotedNav")
+    print(f"{fund['name']} ({fund.get('tickerSymbol') or fund['slug']}) · {fund['status']}")
+    print(f"Quoted NAV: {fund.get('anchorCurrencyCode') or 'anchor units'} "
+          + ("—" if nav is None else f"{nav:,.2f}"))
+    if fund.get("updatedAt"):
+        print(f"Updated: {fund['updatedAt']}")
+    if units is not None and nav is not None:
+        value = units * nav
+        print(f"Estimated value of {units:g} units: {value:,.2f}")
+        if cost_basis is not None:
+            pnl = value - cost_basis
+            print(f"Estimated unrealized P&L: {pnl:+,.2f} ({pnl / cost_basis:+.2%})")
+        print("Position inputs are supplied by you. Use the NAV currency for cost basis.")
+
+
+def show_elections(client, country, region):
+    if not re.fullmatch(r"[A-Za-z]{2,3}", country):
+        raise APIError("Use a country code such as US.")
+    params = {"country": country.upper(), "results": "true"}
+    if region:
+        params["state"] = region.upper()
+    races = client.get("elections", **params).get("elections", [])
+    active = [race for race in races if race.get("status") == "active"]
+    if not active:
+        print("No active elections in this filter.")
+    for race in sorted(active, key=lambda row: row.get("phaseEndTime") or ""):
+        state = race.get("stateName") or race.get("state") or params["country"]
+        print(f"\n{state} · {race['electionType']} · {race['phase']}")
+        if race.get("phaseEndTime"):
+            print(f"Phase ends: {race['phaseEndTime']}")
+        results = race.get("results") or {}
+        if not results.get("candidates"):
+            print("No public vote tally for this phase.")
+            continue
+        seats = results.get("seatsEstimate") or {}
+        rows = []
+        for candidate in sorted(results["candidates"], key=lambda row: row.get("votes", 0), reverse=True):
+            share = candidate.get("sharePct")
+            rows.append((candidate.get("characterName") or "Unknown candidate",
+                         number(candidate.get("votes")), "—" if share is None else f"{share:.2f}%",
+                         number(seats.get(candidate.get("id")))))
+        table(("Candidate", "Votes", "Share", "Projected seats"), rows)
+    print("\nFor support by voter group, open Actions → Demographic poll → Full poll in the game.")
 
 
 def number(value):
@@ -282,6 +403,19 @@ def show_history(company, turn, periods):
     print("Recorded turns: " + (", ".join(map(str, sorted(observations)[-16:])) or "none"))
 
 
+def show_assets(company, own):
+    assets = defaultdict(lambda: [0, 0, 0, 0])
+    for site in own.values():
+        parts = assets[site["sectorType"]]
+        parts[0] += 1
+        for index, key in enumerate(("plantCount", "capacityBookAnchor", "constructionInProgressAnchor"), 1):
+            parts[index] += site.get(key) or 0
+    print(f"\nOperating assets · {len(own)}/{len(company['sectors'])} sites matched")
+    table(("Sector", "Sites", "Plants", "Capacity book (₳)", "Booked construction (₳)"),
+          [(key, *map(number, values)) for key, values in sorted(assets.items())])
+    print("For stocks and bonds held by the company, open CEO Office → Open portfolio in the game.")
+
+
 def show_model(command, own, turn, target_tax):
     rows = []
     for site in own.values():
@@ -317,7 +451,13 @@ def main():
     config = settings()
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("command", nargs="?", default="report",
-                        choices=("report", "summary", "tax", "upkeep", "peers", "history"))
+                        choices=("report", "summary", "tax", "upkeep", "peers", "history", "assets",
+                                 "api", "budget", "fund", "elections"))
+    parser.add_argument("subject", nargs="?", help="API route, country code, or fund ticker/name/slug")
+    parser.add_argument("--param", action="append", default=[], help="API query option as NAME=VALUE")
+    parser.add_argument("--region", help="Filter elections by a state or region code, such as OK")
+    parser.add_argument("--units", type=float, help="Number of units you hold in the selected fund")
+    parser.add_argument("--cost-basis", type=float, help="Total purchase cost of those units")
     parser.add_argument("--company", default=config.get("AHD_COMPANY"), help="Corporation ID or name")
     parser.add_argument("--character", default=config.get("AHD_CHARACTER"), help="Public character ID")
     cache_mode = parser.add_mutually_exclusive_group()
@@ -333,8 +473,18 @@ def main():
     parser.add_argument("--since-turns", type=int, action="append",
                         help="History baseline in turns ago. Repeat to compare several periods.")
     args = parser.parse_args()
-    if not args.company or args.max_pages < 0:
+    standalone = {"api", "budget", "fund", "elections"}
+    if (args.subject and args.command not in standalone) or (args.param and args.command != "api"):
+        parser.error("A subject requires api, budget, fund, or elections. --param requires api.")
+    if args.region is not None and (args.command != "elections" or not args.region.strip()):
+        parser.error("--region requires elections and a nonempty region code.")
+    if args.command not in standalone and (not args.company or args.max_pages < 0):
         parser.error("Set AHD_COMPANY or --company and use a nonnegative page cap.")
+    if args.units is not None or args.cost_basis is not None:
+        if args.command != "fund" or not args.subject or args.units is None:
+            parser.error("Position estimates require fund TICKER --units COUNT.")
+        if any(not math.isfinite(v) or v <= 0 for v in (args.units, args.cost_basis) if v is not None):
+            parser.error("Units and cost basis must be finite and positive.")
     if args.maintenance is not None and not math.isfinite(args.maintenance):
         parser.error("Maintenance must be a finite amount.")
     if not 0 <= args.target_tax <= 100:
@@ -343,6 +493,18 @@ def main():
         parser.error("--since-turns requires history and a positive number of turns.")
     client = Client(config.get("AHD_API_KEY"), args.offline, args.refresh)
     try:
+        if args.command == "api":
+            show_api(client, args.subject, args.param)
+            return 0
+        if args.command == "budget":
+            show_budget(client, args.subject or "US")
+            return 0
+        if args.command == "fund":
+            show_fund(client, args.subject, args.units, args.cost_basis)
+            return 0
+        if args.command == "elections":
+            show_elections(client, args.subject or "US", args.region)
+            return 0
         company = client.get("corporation", **{"id" if args.company.isdecimal() else "name": args.company})
         if not company.get("found", True) or not company.get("id"):
             raise APIError(f"Corporation {args.company} was not found.")
@@ -409,7 +571,9 @@ def main():
         )
         own = {key: row for market in markets.values() for key, row in market.items()
                if row.get("corporationId") == company["id"]}
-        if args.command != "peers":
+        if args.command == "assets":
+            show_assets(company, own)
+        elif args.command != "peers":
             show_sectors(company, own, turn, args.sort)
         if args.command in {"tax", "upkeep"}:
             show_model(args.command, own, turn, args.target_tax / 100)
