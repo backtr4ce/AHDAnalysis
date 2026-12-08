@@ -193,7 +193,10 @@ class CompanyShell(cmd.Cmd):
                 raise APIError("The game did not return a valid site ID.")
             data = self.read(f"/sectors/{site_id}")
             market = data.get("market") or {}
-            self.emit(f"\n{sectors[0]['stateId']} · market share {percent_points(market.get('marketShare'))}")
+            self.emit(f"\n{sectors[0]['stateId']} · site share of earned market revenue "
+                      f"{percent_points(market.get('marketShare'))}")
+            if market.get("totalMarket") is not None:
+                self.emit(f"Market revenue per turn (₳) {per_turn(market['totalMarket'])}")
             self.table(("Competitor", "Share"), [
                 (row.get("corporationName") or "Unknown", percent_points(row.get("marketShare")))
                 for row in sorted(market.get("competitors", []), key=lambda row: row.get("marketShare") or 0,
@@ -285,6 +288,15 @@ class CompanyShell(cmd.Cmd):
         self.emit(f"\n{race.get('state', '—')} · {race['electionType']} · {race['status']}")
         if updated := data.get("lastUpdated"):
             self.emit(f"Results updated {updated}")
+        if race.get("countryId") == "US":
+            seats = race.get("totalSeats") or 0
+            if race["electionType"] == "house" and seats > 1:
+                gate = min(0.20, max(0.10, 1 / (seats + 1)))
+                self.emit(f"Eligibility for {seats} seats · {gate:.2%} minimum party vote share")
+            elif race["electionType"] == "stateSenate" and seats > 1:
+                self.emit(f"Eligibility for {seats} seats · 10.00% minimum party vote share")
+            elif race["electionType"] == "senate" and seats == 1:
+                self.emit("One seat · the general-election candidate with the most votes wins")
         self.table(("Candidate", "Votes", "Share", "Projected seats"), [
             (row.get("name") or "Unknown", number(row.get("totalVotes")),
              "—" if row.get("voteSharePct") is None else f"{row['voteSharePct']:.2f}%",

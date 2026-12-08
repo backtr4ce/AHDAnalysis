@@ -26,12 +26,12 @@ Enter these commands at the `ahd[1690]>` prompt.
 | `sectors` | Site revenue, profit, staffing, production targets and booked construction |
 | `tax` | Recorded site assessments, national and regional charges, and post-tax result |
 | `market` | Sector market share, rankings and commodity flows |
-| `market 16afb2` | One site's competitors and reported split exposure. Use the site ID from `sectors` |
+| `market 16afb2` | One site's earned-revenue market share, competitors and split exposure. Use the site ID from `sectors` |
 | `portfolio` | Securities the company holds, including available gains and current fund marks |
 | `shares` | Bid, ask, and eight recent trades and share issues |
 | `history` | Settled snapshots from the latest turn, one turn prior, and 12 turns earlier |
 | `ads OK` | Fresh signed-in targeted-ad quotes for Oklahoma |
-| `election ID` | Fresh votes, shares, and projected seats for an election |
+| `election ID` | Fresh votes, shares, projected seats, and the rule for U.S. House and Senate races |
 | `raw overview` | Company response as JSON. Also supports `portfolio`, `market`, `history` and `shares` |
 | `use 123` | Select another company |
 | `refresh` | Clear the in-memory report cache before running another command |
