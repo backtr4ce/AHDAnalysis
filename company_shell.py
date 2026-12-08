@@ -254,6 +254,22 @@ class CompanyShell(cmd.Cmd):
              number(row.get("totalAnchor"))) for row in data.get("entries", [])
         ])
 
+    def do_bonds(self, _):
+        """bonds · Issued debt, coupon rates, and maturity dates."""
+        data = self.read("/bonds")
+        bonds = data.get("bonds", [])
+        self.emit("\nIssued bonds")
+        if not bonds:
+            self.emit("No issued bonds are visible.")
+            return
+        self.table(("Bond", "Face value", "Currency", "Coupon", "Due on turn", "Turns left", "Status"), [
+            (str(row.get("_id") or row.get("id") or "—")[-8:], number(row.get("totalIssued")),
+             row.get("currencyCode") or "—", percent_points(row.get("couponRate")),
+             number(row.get("maturityTurn")), number(row.get("turnsRemaining")),
+             "Defaulted" if row.get("defaulted") else "Matured" if row.get("matured") else "Active")
+            for row in bonds
+        ])
+
     def do_history(self, _):
         """history · Latest settled turn, prior turn and one 12-turn quarter earlier."""
         rows = self.read("/history").get("history", [])
@@ -305,6 +321,35 @@ class CompanyShell(cmd.Cmd):
                               reverse=True)
         ])
 
+    def do_personal(self, _):
+        """personal · Your signed-in character's wallet, savings and investments."""
+        data = get_game_json("/api/character/me", cookie=self.cookie)
+        character = data.get("character")
+        if not character:
+            raise APIError("The game did not return an active character for this session.")
+        balances = character.get("currencyBalances") or {}
+        self.emit(f"\n{character['name']} · personal finances")
+        self.emit(f"Campaign funds: {number(balances.get('campaign', character.get('funds')))}")
+        self.emit(f"Liquid cash · game reporting basis: {number(character.get('cashOnHand'))}")
+        personal, savings = balances.get("personal") or {}, balances.get("savings") or {}
+        if personal or savings:
+            self.table(("Currency", "Wallet", "Savings"), [
+                (currency, number(personal.get(currency)), number(savings.get(currency)))
+                for currency in sorted(personal.keys() | savings.keys())
+            ])
+        try:
+            portfolio = get_game_json("/api/character/portfolio", cookie=self.cookie)
+        except APIError as error:
+            self.failed = True
+            self.emit(f"Personal portfolio unavailable · {error}")
+            return
+        self.table(("Portfolio · game reporting basis", "Value"), [
+            (label, number(portfolio.get(field))) for label, field in (
+                ("Stocks", "totalValue"), ("Bonds", "totalBondValue"),
+                ("Funds", "totalFundValue"), ("Portfolio credit balance owed", "locDebtValue"),
+            )
+        ])
+
     def do_raw(self, view):
         """raw [overview|portfolio|market|history|shares] · Print the game response as JSON."""
         paths = {"": "", "overview": "", "portfolio": "/portfolio", "market": "/commodities",
@@ -318,7 +363,7 @@ class CompanyShell(cmd.Cmd):
         if company_id:
             self.set_company(company_id.strip())
         self.do_overview("")
-        for section in ("financials", "sectors", "tax", "market", "portfolio", "shares", "history"):
+        for section in ("financials", "sectors", "tax", "market", "portfolio", "shares", "bonds", "history"):
             try:
                 getattr(self, f"do_{section}")("")
             except (APIError, ValueError) as error:

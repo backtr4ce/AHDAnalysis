@@ -29,9 +29,11 @@ Enter these commands at the `ahd[1690]>` prompt.
 | `market 16afb2` | One site's earned-revenue market share, competitors and split exposure. Use the site ID from `sectors` |
 | `portfolio` | Securities the company holds, including available gains and current fund marks |
 | `shares` | Bid, ask, and eight recent trades and share issues |
+| `bonds` | Issued bond face values, coupon rates, maturity turns, and status |
 | `history` | Settled snapshots from the latest turn, one turn prior, and 12 turns earlier |
 | `ads OK` | Fresh signed-in targeted-ad quotes for Oklahoma |
 | `election ID` | Fresh votes, shares, projected seats, and the rule for U.S. House and Senate races |
+| `personal` | Signed-in player's wallet, savings, campaign funds and personal investments |
 | `raw overview` | Company response as JSON. Also supports `portfolio`, `market`, `history` and `shares` |
 | `use 123` | Select another company |
 | `refresh` | Clear the in-memory report cache before running another command |

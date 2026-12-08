@@ -7,8 +7,10 @@ financials the player's account can view.
 - Ask the player to open `uv run python report.py shell --company ID` locally
   if no shell is running. Use `uv run python report.py agent bloomberg` for
   a full company view, or `agent financials`, `agent tax`, `agent market`,
-  `agent portfolio`, `agent shares`, `agent history`, `agent ads OK`, or
-  `agent election ID` as needed.
+  `agent portfolio`, `agent shares`, `agent bonds`, `agent history`, `agent ads OK`, or
+  `agent election ID` as needed. Use `agent personal` for the player's own
+  wallet, campaign funds, savings and investments. Keep these separate from
+  corporate finances.
 - Use normal cached reads. Run `agent refresh` before a report when a fresh
   observation matters. The game updates markets every 15 minutes, elections
   every 30 minutes and the hourly turn advances one in-game week.

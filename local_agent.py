@@ -18,7 +18,7 @@ from game_reads import APIError
 
 COMMANDS = (
     "overview", "financials", "sectors", "tax", "market", "portfolio",
-    "shares", "history", "ads", "election", "raw", "bloomberg", "refresh",
+    "shares", "bonds", "history", "ads", "election", "personal", "raw", "bloomberg", "refresh",
 )
 WORKSPACE = Path(__file__).resolve().parent
 WORKSPACE_ID = sha256(os.fsencode(WORKSPACE)).hexdigest()[:16]

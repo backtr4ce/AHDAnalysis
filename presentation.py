@@ -29,11 +29,11 @@ def show_ad_quote(quote, count, region, *, file=None):
         audience = target["eligibleAudience"]
         score = audience * (after - current)
         rows.append((target.get("available", False), score, (
-            target["dimension"], target["bucket"], number(audience), f"{current:.3%}",
+            target["dimension"], target["bucket"], number(audience), percent(target.get("exposure")), f"{current:.3%}",
             f"{after:.3%}", f"{target['cost'] * count:,.2f}", number(score),
             "Yes" if target.get("available") else "No",
         )))
-    table(("Dimension", "Group", "Eligible", "Current", "After", "Cost", "Size × lift", "Available"),
+    table(("Dimension", "Group", "Eligible", "Exposure", "Current", "After", "Cost", "Size × lift", "Available"),
           [row for _, _, row in sorted(rows, reverse=True)], file=file)
     print("Size × lift ranks quotes. It is a comparison score and does not estimate votes.", file=file)
 
